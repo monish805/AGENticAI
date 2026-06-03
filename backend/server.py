@@ -409,6 +409,7 @@ async def upload_resume(file: UploadFile = File(...), user: dict = Depends(curre
     data = await file.read()
     if len(data) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File too large (max 5 MB)")
+    text = ""
     try:
         text = parse_pdf_bytes(data)
     except Exception as e:
@@ -461,10 +462,11 @@ async def seed():
     demo_user = await db.users.find_one({"email": demo_email})
     if not demo_user:
         user_id = str(uuid.uuid4())
+        demo_password = os.environ.get("DEMO_PASSWORD", "CareerPilot2026!")
         await db.users.insert_one({
             "id": user_id,
             "email": demo_email,
-            "password": hash_pw("CareerPilot2026!"),
+            "password": hash_pw(demo_password),
             "profile": CANDIDATE_PROFILE,
             "created_at": datetime.now(timezone.utc).isoformat(),
         })

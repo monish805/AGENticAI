@@ -7,8 +7,8 @@ BASE_URL = os.environ.get("REACT_APP_BACKEND_URL") or "https://careerpilot-ai-4.
 BASE_URL = BASE_URL.rstrip("/")
 API = f"{BASE_URL}/api"
 
-DEMO_EMAIL = "candidate@careerpilot.ai"
-DEMO_PASSWORD = "CareerPilot2026!"
+DEMO_EMAIL = os.environ.get("DEMO_EMAIL", "candidate@careerpilot.ai")
+DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD", "CareerPilot2026!")
 
 
 @pytest.fixture(scope="session")
@@ -285,7 +285,7 @@ class TestResumeUpload:
         assert cur.get("id") == up.json()["id"]
         assert "C#" in cur.get("resume_text", "")
         # is_active flag
-        assert cur.get("is_active", True) is True
+        assert cur.get("is_active", True) == True
 
 
 # ---------- Agent / digest ----------
@@ -304,7 +304,7 @@ class TestAgent:
         # Must NOT be 500 even without RESEND_API_KEY
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body.get("sent") is False
+        assert body.get("sent") == False
         reason = body.get("reason", "")
         # accept either the explicit RESEND message or "no new kits" if DB empty
         assert "RESEND_API_KEY" in reason or "no" in reason.lower()
@@ -313,4 +313,4 @@ class TestAgent:
         r = requests.post(f"{API}/agent/run", headers=headers, timeout=30)
         assert r.status_code == 200
         body = r.json()
-        assert body.get("started") is True
+        assert body.get("started") == True
