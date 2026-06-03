@@ -1,0 +1,101 @@
+{
+  "theme": "light",
+  "archetype": "4",
+  "archetype_name": "Swiss & High-Contrast",
+  "design_philosophy": "Authority, clarity, and function-first. The AI Job Search Agent acts as a command center for the developer. We use a modified Control Room Grid with sharp edges, high contrast, and dense data displays.",
+  "colors": {
+    "background": "#FAFAFA",
+    "surface": "#FFFFFF",
+    "surface_secondary": "#F4F4F5",
+    "primary": "#0033FF",
+    "primary_hover": "#0028CC",
+    "text_main": "#09090B",
+    "text_muted": "#71717A",
+    "border": "#E4E4E7",
+    "success": "#00C853",
+    "warning": "#FFB300",
+    "error": "#FF3B30",
+    "accent_tech": "#8B5CF6"
+  },
+  "typography": {
+    "heading_font": "Chivo",
+    "body_font": "IBM Plex Sans",
+    "mono_font": "IBM Plex Mono",
+    "font_setup_instructions": "Import from Google Fonts: @import url('https://fonts.googleapis.com/css2?family=Chivo:wght@300;400;700;900&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap'); Apply fonts in tailwind config.",
+    "hierarchy": {
+      "h1": "text-4xl font-black tracking-tighter text-zinc-950",
+      "h2": "text-2xl font-bold tracking-tight text-zinc-950",
+      "h3": "text-xl font-bold tracking-tight text-zinc-950",
+      "h4": "text-lg font-bold tracking-tight text-zinc-950",
+      "body": "text-sm text-zinc-700 leading-relaxed",
+      "label": "text-xs font-bold uppercase tracking-[0.2em] text-zinc-500",
+      "metric": "text-5xl font-black tracking-tighter text-zinc-950"
+    }
+  },
+  "layout_and_spacing": {
+    "dashboard_grid": "Control Room Grid. Base Grid: grid-cols-1 md:grid-cols-3 lg:grid-cols-4 with gap-4 or gap-6.",
+    "spacing_scale": "Dense and compact. Use p-4 to p-6 for widgets.",
+    "borders_and_radius": "Sharp edges or subtle roundness (max 4px). Use 1px solid borders border-zinc-200. No soft shadows. For hover states, use translate-y-[-2px] with crisp shadow-sm.",
+    "surface_strategy": "Grid Borders: expose the skeleton. Use border-collapse style layouts for tables and feature grids."
+  },
+  "components": {
+    "button": "Flat, sharp edges. Primary: bg-[#0033FF] text-white hover:bg-[#0028CC]. Secondary: bg-white border border-zinc-200 text-zinc-950 hover:bg-zinc-50.",
+    "card": "Flat background (bg-white), 1px subtle border (border-zinc-200), rounded-sm, no shadow by default. Hover: slight lift and shadow-sm.",
+    "sidebar": "Collapsible left sidebar for main navigation, dense link list, minimal icons.",
+    "tables": "Dense rows, left-aligned data, monospaced fonts for numbers and dates.",
+    "badges": "Square edges, high contrast. e.g., bg-zinc-900 text-white for ATS score.",
+    "kanban": "List view with clear stage columns, solid background columns (bg-zinc-50) and white cards.",
+    "chart": "Use Shadcn charts (Recharts) with monotone or high-contrast functional colors. No gradients in charts.",
+    "empty_states": "Avoid blank charts; always include a clear CTA explaining how to get data flowing."
+  },
+  "animations": {
+    "hover": "transition-all duration-200 ease-in-out",
+    "modal_enter": "animate-in fade-in zoom-in-95 duration-200",
+    "stagger_list": "Use framer-motion or simple CSS delays for list items loading in"
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "style": "Regular or Bold weight, dense and professional.",
+    "install_command": "yarn add @phosphor-icons/react"
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1566753323558-f4e0952af115?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwyfHxzb2Z0d2FyZSUyMGRldmVsb3BlciUyMHByb2ZpbGUlMjBwb3J0cmFpdHxlbnwwfHx8fDE3ODA1MTE3MzZ8MA&ixlib=rb-4.1.0&q=85",
+        "category": "user_profile",
+        "description": "Candidate profile photo for the dashboard header/profile page."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1705988142466-e468bc654eeb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTF8MHwxfHNlYXJjaHwxfHxjb21wYW55JTIwbG9nbyUyMHdoaXRlJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3ODA1MTE3NDl8MA&ixlib=rb-4.1.0&q=85",
+        "category": "company_logo",
+        "description": "Generic tech company logo placeholder for job listings (Slack-like abstract icon)."
+      },
+      {
+        "url": "https://images.pexels.com/photos/15863044/pexels-photo-15863044.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "company_logo",
+        "description": "OpenAI company logo for AI-related job matching or tech company placeholder."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1770012977129-19f856a1f935?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwzfHx0ZWNoJTIwY29tcGFueSUyMGxvZ28lMjBtaW5pbWFsfGVufDB8fHx8MTc4MDUxMTczNnww&ixlib=rb-4.1.0&q=85",
+        "category": "company_logo",
+        "description": "Palantir company logo for data/tech job matching placeholder."
+      }
+    ]
+  },
+  "accessibility": {
+    "contrast": "Ensure APCA standards. Text on primary button must be white. Hover states must be explicitly styled.",
+    "testing": "All interactive elements (buttons, links, inputs, tabs) MUST have a data-testid attribute in kebab-case."
+  },
+  "instructions_to_main_agent": [
+    "Implement the UI using React, Tailwind CSS, and Shadcn UI.",
+    "Setup routing for: Dashboard, Job Listings, Job Detail, Resume Tailoring, Cover Letters, Interview Prep, Application Tracker, Profile.",
+    "Use Phosphor icons for all iconography.",
+    "Ensure the layout uses a collapsible sidebar and a top header containing the user profile.",
+    "Avoid Shadcn 'Card' components where purely decorative; prefer raw divs with border-zinc-200 and bg-white to build the Control Room Grid.",
+    "Do NOT use 'Inter' font. Use Chivo for headings and IBM Plex Sans for body. Configure these in tailwind.config.js.",
+    "Job matching Engine UI should heavily rely on progress bars or circular progress indicators for Match %.",
+    "All CTA buttons should be square or rounded-sm, using the primary #0033FF color.",
+    "Place the North Star metric (e.g., Active Applications or Match Score) in the top-left quadrant of the dashboard for immediate scanning.",
+    "Ensure all interactive components have a data-testid attribute."
+  ]
+}
