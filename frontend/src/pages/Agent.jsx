@@ -69,6 +69,27 @@ export default function Agent() {
         </button>
       </div>
 
+      {/* Email digest action */}
+      <div className="grid-card p-4 flex items-center justify-between gap-3 flex-wrap">
+        <div className="text-sm">
+          <span className="label-tag">Daily email digest</span>
+          <div className="mt-1 text-zinc-700">Get top matches in your inbox. Powered by Resend.
+            {!status?.resend_configured && <span className="ml-2 text-amber-600 font-semibold">(Add RESEND_API_KEY in backend .env to enable)</span>}
+          </div>
+        </div>
+        <button
+          data-testid="send-digest-btn"
+          onClick={async () => {
+            try {
+              const r = await client.post("/agent/send-digest", {});
+              if (r.data.sent) toast.success("Digest sent ✓");
+              else toast.error(r.data.reason || "Not sent");
+            } catch { toast.error("Send failed"); }
+          }}
+          className="bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-semibold px-4 py-2 rounded-sm"
+        >Send digest now</button>
+      </div>
+
       {/* Status strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Stat label="Status" value={status?.is_running ? "RUNNING" : "IDLE"} testid="stat-status" highlight={status?.is_running} />

@@ -122,8 +122,84 @@ async def fetch_remotive() -> list[dict]:
         return []
 
 
+async def fetch_jsearch() -> list[dict]:
+    """JSearch (RapidAPI) — aggregates LinkedIn, Indeed, Glassdoor, ZipRecruiter.
+    No-op if RAPIDAPI_KEY missing. Free tier: 150 requests/month."""
+    import os
+    key = os.environ.get("RAPIDAPI_KEY")
+    if not key:
+        return []
+    queries = [
+        ".net developer in India",
+        "asp.net core developer in India",
+        "full stack developer .net react in India",
+    ]
+    out = []
+    try:
+        async with httpx.AsyncClient(timeout=25.0, headers={
+            "X-RapidAPI-Key": key,
+            "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+        }) as c:
+            for q in queries:
+                r = await c.get("https://jsearch.p.rapidapi.com/search", params={
+                    "query": q, "page": "1", "num_pages": "1", "date_posted": "week",
+                })
+                if r.status_code != 200:
+                    print(f"JSearch {r.status_code}: {r.text[:120]}")
+                    continue
+                data = r.json()
+                for j in data.get("data", []):
+                    title = j.get("job_title", "")
+                    desc = j.get("job_description", "") or ""
+                    if not _matches(f"{title} {desc[:500]}"):
+                        continue
+                    skills_raw = j.get("job_required_skills") or []
+                    out.append({
+                        "external_id": f"jsearch-{j.get('job_id')}",
+                        "title": title,
+                        "company": j.get("employer_name", "Unknown"),
+                        "location": _jsearch_loc(j),
+                        "remote": bool(j.get("job_is_remote", False)),
+                        "source": (j.get("job_publisher") or "LinkedIn"),
+                        "url": j.get("job_apply_link") or j.get("job_google_link") or "",
+                        "salary": _jsearch_salary(j),
+                        "description": _clean(desc)[:1500],
+                        "skills": [s for s in skills_raw if s][:10] or _extract_skills(desc),
+                        "experience": "3-5 Years",
+                        "posted": (j.get("job_posted_at_datetime_utc") or "")[:10] or "Recently",
+                    })
+        return out[:50]
+    except Exception as e:
+        print(f"JSearch error: {e}")
+        return []
+
+
+def _jsearch_loc(j: dict) -> str:
+    parts = [j.get("job_city"), j.get("job_state"), j.get("job_country")]
+    return ", ".join([p for p in parts if p]) or "Remote"
+
+
+def _jsearch_salary(j: dict) -> str:
+    lo = j.get("job_min_salary"); hi = j.get("job_max_salary")
+    cur = j.get("job_salary_currency", "")
+    if lo and hi:
+        return f"{cur} {int(lo/1000)}k-{int(hi/1000)}k"
+    return j.get("job_salary_period", "Not disclosed") or "Not disclosed"
+
+
+def _extract_skills(text: str) -> list[str]:
+    text = (text or "").lower()
+    candidates = ["asp.net core", "asp.net", ".net core", "c#", "react", "javascript",
+                  "sql server", "entity framework", "microservices", "azure", "rest api",
+                  "elasticsearch", "opensearch", "clean architecture"]
+    return [c.title() for c in candidates if c in text][:8]
+
+
 async def fetch_all() -> list[dict]:
-    results = await asyncio.gather(fetch_remoteok(), fetch_arbeitnow(), fetch_remotive(), return_exceptions=True)
+    results = await asyncio.gather(
+        fetch_remoteok(), fetch_arbeitnow(), fetch_remotive(), fetch_jsearch(),
+        return_exceptions=True,
+    )
     out = []
     for r in results:
         if isinstance(r, list):

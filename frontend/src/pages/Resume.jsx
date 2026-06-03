@@ -1,32 +1,56 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { aiApi, jobsApi } from "@/lib/api";
+import client, { aiApi, jobsApi } from "@/lib/api";
 import { toast } from "sonner";
-import { Sparkle, Warning, Lightning } from "@phosphor-icons/react";
-
-const SAMPLE = `Arjun Sharma - .NET Full Stack Developer (3+ yrs)
-Bengaluru, India | candidate@careerpilot.ai
-
-SKILLS: ASP.NET Core, ASP.NET MVC, C#, Entity Framework, React.js, JavaScript, SQL Server, Stored Procedures, REST APIs, Microservices, Clean Architecture, OpenSearch, Elasticsearch, Azure, Git.
-
-EXPERIENCE
-Presidio Procurement Portal — Built enterprise .NET microservices with SQL Server stored procedures, caching, and role-based approval workflows. Reduced procurement cycle by 35%.
-
-MI-VI Search Portal — Internal enterprise search built on Clean Architecture and OpenSearch. Real-time indexing pipeline and advanced filtering serving 10k+ queries/day at sub-200ms latency.`;
+import { Sparkle, Warning, Lightning, UploadSimple, FilePdf, CheckCircle } from "@phosphor-icons/react";
 
 export default function Resume() {
   const [params] = useSearchParams();
   const jobId = params.get("job");
-  const [text, setText] = useState(SAMPLE);
+  const [text, setText] = useState("");
   const [analysis, setAnalysis] = useState(null);
   const [tailored, setTailored] = useState(null);
   const [loading, setLoading] = useState(false);
   const [tailoring, setTailoring] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [job, setJob] = useState(null);
+  const [resumeMeta, setResumeMeta] = useState(null);
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    client.get("/resume/current").then((r) => {
+      if (r.data?.resume_text) {
+        setText(r.data.resume_text);
+        setResumeMeta({ filename: r.data.filename, id: r.data.id });
+      }
+    });
+  }, []);
 
   useEffect(() => { if (jobId) jobsApi.get(jobId).then(setJob); }, [jobId]);
 
+  const onUpload = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setUploading(true);
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      const r = await client.post("/resume/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setText(r.data.preview ? "" : ""); // will reload from current
+      const refreshed = await client.get("/resume/current");
+      setText(refreshed.data.resume_text || "");
+      setResumeMeta({ filename: refreshed.data.filename, id: refreshed.data.id });
+      toast.success(`Parsed ${r.data.chars} characters from PDF`);
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   const analyze = async () => {
+    if (!text.trim()) { toast.error("Upload or paste a resume first"); return; }
     setLoading(true);
     try {
       const r = await aiApi.analyzeResume({ resume_text: text });
@@ -52,17 +76,51 @@ export default function Resume() {
       <div>
         <div className="label-tag">Resume Intelligence</div>
         <h1 className="font-display text-4xl font-black tracking-tighter mt-1">Resume Studio</h1>
-        <p className="text-sm text-zinc-500 mt-1">Paste your resume text. AI scans for ATS issues, missing keywords, and skill gaps tailored to .NET roles.</p>
+        <p className="text-sm text-zinc-500 mt-1">Upload your PDF or paste resume text. AI scans for ATS issues, missing keywords, and skill gaps tailored to .NET roles. The AI Agent uses this same resume to build apply kits.</p>
         {job && <div className="text-xs mt-2 inline-flex items-center gap-2 bg-zinc-100 px-3 py-1 rounded-sm">Tailoring for: <strong>{job.title}</strong> @ {job.company}</div>}
+      </div>
+
+      <div className="grid-card p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3">
+          {resumeMeta?.filename ? (
+            <>
+              <FilePdf size={28} weight="bold" className="text-[#0033FF]" />
+              <div>
+                <div className="font-semibold text-sm">{resumeMeta.filename}</div>
+                <div className="text-xs text-zinc-500 inline-flex items-center gap-1"><CheckCircle size={12} weight="bold" className="text-emerald-600" /> Active resume — AI Agent will use this</div>
+              </div>
+            </>
+          ) : (
+            <>
+              <FilePdf size={28} weight="bold" className="text-zinc-300" />
+              <div>
+                <div className="font-semibold text-sm">No PDF uploaded yet</div>
+                <div className="text-xs text-zinc-500">Upload your resume PDF for accurate AI tailoring.</div>
+              </div>
+            </>
+          )}
+        </div>
+        <div>
+          <input ref={fileRef} type="file" accept="application/pdf" onChange={onUpload} className="hidden" data-testid="resume-file" />
+          <button
+            data-testid="resume-upload-btn"
+            disabled={uploading}
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex items-center gap-2 bg-[#0033FF] hover:bg-[#0028CC] disabled:opacity-60 text-white font-semibold text-sm px-4 py-2 rounded-sm"
+          >
+            <UploadSimple size={14} weight="bold" /> {uploading ? "Parsing PDF…" : "Upload PDF"}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="grid-card p-6">
-          <div className="label-tag">Your resume</div>
+          <div className="label-tag">Your resume text</div>
           <textarea
             data-testid="resume-text"
             value={text} onChange={(e) => setText(e.target.value)}
             rows={18}
+            placeholder="Upload a PDF above, or paste your resume text here…"
             className="w-full mt-2 font-mono text-xs border border-zinc-200 rounded-sm p-3 focus:outline-none focus:border-[#0033FF]"
           />
           <div className="flex gap-2 mt-3">

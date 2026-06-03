@@ -65,7 +65,7 @@ class TestJobs:
         assert r.status_code == 200
         jobs = r.json()
         assert isinstance(jobs, list)
-        assert len(jobs) == 12, f"expected 12 seeded jobs got {len(jobs)}"
+        assert len(jobs) >= 12, f"expected at least 12 seeded jobs got {len(jobs)}"
         for j in jobs:
             assert "id" in j and "title" in j and "company" in j
 
@@ -186,3 +186,131 @@ class TestAI:
                           timeout=60)
         assert r.status_code == 200, r.text
         assert "reply" in r.json() and len(r.json()["reply"]) > 0
+
+
+# ---------- Mohd Amir profile content check ----------
+class TestProfileContent:
+    def test_profile_is_mohd_amir(self, headers):
+        r = requests.get(f"{API}/profile", headers=headers, timeout=30)
+        assert r.status_code == 200
+        p = r.json()
+        assert p["full_name"] == "Mohd Amir"
+        assert p["email"] == "emailtomohdamir@gmail.com"
+        assert ".NET Developer" in p["title"]
+        assert "Associate Programmer Analyst" in p["title"]
+        assert p["years_experience"] == 3
+        # projects: Presidio My-Orders Migration + Prima Web Menu MI-VI
+        names = [proj["name"] for proj in p.get("projects", [])]
+        assert "Presidio My-Orders Migration" in names
+        assert "Prima Web Menu MI-VI" in names
+        assert len(names) >= 2
+
+
+# ---------- Helper: build a test PDF using reportlab ----------
+def _make_pdf_bytes(text: str = "Mohd Amir\n.NET Developer\nC#, ASP.NET Core, React, SQL Server\nImpressico Business Solutions") -> bytes:
+    from io import BytesIO
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.pagesizes import letter
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    y = 750
+    for line in text.split("\n"):
+        c.drawString(72, y, line)
+        y -= 20
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _make_empty_pdf_bytes() -> bytes:
+    """A PDF that has a page but no extractable text."""
+    from io import BytesIO
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.pagesizes import letter
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+# ---------- Resume Upload ----------
+class TestResumeUpload:
+    def test_upload_pdf_success(self, auth_token):
+        pdf_bytes = _make_pdf_bytes()
+        files = {"file": ("resume.pdf", pdf_bytes, "application/pdf")}
+        r = requests.post(f"{API}/resume/upload",
+                          headers={"Authorization": f"Bearer {auth_token}"},
+                          files=files, timeout=60)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "id" in data and data["id"]
+        assert data["filename"] == "resume.pdf"
+        assert isinstance(data["chars"], int) and data["chars"] > 0
+        assert "Mohd Amir" in data["preview"] or "C#" in data["preview"]
+
+    def test_upload_non_pdf_rejected(self, auth_token):
+        files = {"file": ("notes.txt", b"hello not a pdf", "text/plain")}
+        r = requests.post(f"{API}/resume/upload",
+                          headers={"Authorization": f"Bearer {auth_token}"},
+                          files=files, timeout=30)
+        assert r.status_code == 400
+        assert "PDF" in r.json().get("detail", "")
+
+    def test_upload_empty_pdf_rejected(self, auth_token):
+        pdf_bytes = _make_empty_pdf_bytes()
+        files = {"file": ("empty.pdf", pdf_bytes, "application/pdf")}
+        r = requests.post(f"{API}/resume/upload",
+                          headers={"Authorization": f"Bearer {auth_token}"},
+                          files=files, timeout=30)
+        assert r.status_code == 400
+        detail = r.json().get("detail", "")
+        assert "No extractable" in detail or "parsing" in detail.lower()
+
+    def test_current_resume_returns_active(self, auth_token):
+        # ensure at least one uploaded
+        pdf_bytes = _make_pdf_bytes("TEST_Current Active Resume\nC#, .NET Core")
+        files = {"file": ("active.pdf", pdf_bytes, "application/pdf")}
+        up = requests.post(f"{API}/resume/upload",
+                           headers={"Authorization": f"Bearer {auth_token}"},
+                           files=files, timeout=30)
+        assert up.status_code == 200
+        # fetch current
+        r = requests.get(f"{API}/resume/current",
+                         headers={"Authorization": f"Bearer {auth_token}"},
+                         timeout=30)
+        assert r.status_code == 200
+        cur = r.json()
+        assert cur.get("filename") == "active.pdf"
+        assert cur.get("id") == up.json()["id"]
+        assert "C#" in cur.get("resume_text", "")
+        # is_active flag
+        assert cur.get("is_active", True) is True
+
+
+# ---------- Agent / digest ----------
+class TestAgent:
+    def test_agent_status_has_kit_counts(self, headers):
+        r = requests.get(f"{API}/agent/status", headers=headers, timeout=30)
+        assert r.status_code == 200
+        s = r.json()
+        assert "pending_kits" in s
+        assert "applied_kits" in s
+        assert isinstance(s["pending_kits"], int)
+        assert isinstance(s["applied_kits"], int)
+
+    def test_send_digest_graceful_noop(self, headers):
+        r = requests.post(f"{API}/agent/send-digest", headers=headers, json={}, timeout=30)
+        # Must NOT be 500 even without RESEND_API_KEY
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body.get("sent") is False
+        reason = body.get("reason", "")
+        # accept either the explicit RESEND message or "no new kits" if DB empty
+        assert "RESEND_API_KEY" in reason or "no" in reason.lower()
+
+    def test_agent_run_starts(self, headers):
+        r = requests.post(f"{API}/agent/run", headers=headers, timeout=30)
+        assert r.status_code == 200
+        body = r.json()
+        assert body.get("started") is True

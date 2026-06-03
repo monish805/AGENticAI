@@ -19,6 +19,9 @@ from ai_service import (
     generate_interview_questions, mock_interview_reply,
 )
 from agent import run_agent, start_scheduler, get_status as agent_status
+from email_service import send_digest
+from pdf_utils import parse_pdf_bytes
+from fastapi import UploadFile, File
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -372,6 +375,10 @@ class KitStatusIn(BaseModel):
     status: str  # applied | skipped | ready
 
 
+class DigestSendIn(BaseModel):
+    email: Optional[str] = None  # if omitted use logged-in user's email
+
+
 @api_router.put("/agent/kits/{kit_id}/status")
 async def update_kit(kit_id: str, body: KitStatusIn, user: dict = Depends(current_user)):
     kit = await db.apply_kits.find_one({"id": kit_id})
@@ -394,6 +401,51 @@ async def update_kit(kit_id: str, body: KitStatusIn, user: dict = Depends(curren
     return {"ok": True, "status": body.status}
 
 
+# ---------- PDF resume upload ----------
+@api_router.post("/resume/upload")
+async def upload_resume(file: UploadFile = File(...), user: dict = Depends(current_user)):
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files supported")
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large (max 5 MB)")
+    try:
+        text = parse_pdf_bytes(data)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"PDF parsing failed: {e}")
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="No extractable text in PDF")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "filename": file.filename,
+        "resume_text": text,
+        "is_active": True,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    # mark previous resumes inactive
+    await db.uploaded_resumes.update_many({"user_id": user["id"]}, {"$set": {"is_active": False}})
+    await db.uploaded_resumes.insert_one(doc)
+    return {"id": doc["id"], "filename": file.filename, "chars": len(text), "preview": text[:600]}
+
+
+@api_router.get("/resume/current")
+async def current_resume(user: dict = Depends(current_user)):
+    doc = await db.uploaded_resumes.find_one({"user_id": user["id"], "is_active": True}, {"_id": 0})
+    return doc or {"id": None, "resume_text": "", "filename": None}
+
+
+# ---------- Email digest ----------
+@api_router.post("/agent/send-digest")
+async def send_digest_now(body: DigestSendIn, user: dict = Depends(current_user)):
+    recipient = body.email or user.get("email")
+    kits = await db.apply_kits.find({"status": "ready"}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)
+    for k in kits:
+        k["job"] = await db.jobs.find_one({"id": k["job_id"]}, {"_id": 0})
+    result = await send_digest(recipient, kits)
+    return result
+
+
 # ---------- Startup: seed ----------
 @app.on_event("startup")
 async def seed():
@@ -404,7 +456,7 @@ async def seed():
             docs.append({"id": str(uuid.uuid4()), **j, "created_at": datetime.now(timezone.utc).isoformat()})
         await db.jobs.insert_many(docs)
         logger.info("Seeded %d jobs", len(docs))
-    # ensure demo user exists
+    # ensure demo user exists OR refresh profile to latest seed
     demo_email = "candidate@careerpilot.ai"
     demo_user = await db.users.find_one({"email": demo_email})
     if not demo_user:
@@ -417,6 +469,9 @@ async def seed():
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
         logger.info("Seeded demo user: %s", demo_email)
+    else:
+        await db.users.update_one({"email": demo_email}, {"$set": {"profile": CANDIDATE_PROFILE}})
+        logger.info("Refreshed demo user profile")
     # start the daily agent scheduler
     start_scheduler(db, interval_hours=24)
 

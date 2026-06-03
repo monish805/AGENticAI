@@ -9,6 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from job_sources import fetch_all, score_job
 from ai_service import tailor_resume, generate_cover_letter
+from email_service import send_digest
 from seed_data import CANDIDATE_PROFILE
 
 log = logging.getLogger("agent")
@@ -64,9 +65,12 @@ async def run_agent(top_n_kits: int = 5):
         # Top-N by overall match — build kits
         top_jobs = await _db.jobs.find({"id": {"$in": new_ids}}, {"_id": 0}).sort("match_overall", -1).limit(top_n_kits).to_list(top_n_kits)
         kits_built = 0
+        new_kits_for_email = []
         for job in top_jobs:
             try:
-                resume_text = _candidate_resume_text(candidate)
+                # prefer user's uploaded resume text if present
+                uploaded = await _db.uploaded_resumes.find_one({"is_active": True}, sort=[("created_at", -1)])
+                resume_text = (uploaded or {}).get("resume_text") or _candidate_resume_text(candidate)
                 jd = f"{job['title']} at {job['company']}. {job.get('description','')} Skills: {', '.join(job.get('skills', []))}"
                 tailored, letters = await asyncio.gather(
                     tailor_resume(resume_text, jd),
@@ -81,17 +85,22 @@ async def run_agent(top_n_kits: int = 5):
                     "recruiter_message": letters.get("recruiter_message", ""),
                     "linkedin_message": letters.get("linkedin_message", ""),
                     "referral_request": letters.get("referral_request", ""),
-                    "status": "ready",  # ready | applied | skipped
+                    "status": "ready",
                     "created_at": datetime.now(timezone.utc).isoformat(),
                 }
                 await _db.apply_kits.update_one(
                     {"job_id": job["id"]}, {"$set": kit}, upsert=True
                 )
                 kits_built += 1
+                new_kits_for_email.append({**kit, "job": job})
             except Exception as e:
                 log.error(f"Kit gen failed for {job.get('title')}: {e}")
         _status["last_kits_built"] = kits_built
         _status["last_run"] = datetime.now(timezone.utc).isoformat()
+        # send digest if configured
+        if new_kits_for_email and candidate.get("email"):
+            r = await send_digest(candidate["email"], new_kits_for_email)
+            _status["last_email"] = r
         log.info(f"Agent cycle done: fetched={len(jobs)} added={added} kits={kits_built}")
         return _status
     finally:
