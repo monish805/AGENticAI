@@ -2,7 +2,7 @@
 import os
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 log = logging.getLogger("email")
 
@@ -70,7 +70,7 @@ def _render_digest_html(kits: list[dict]) -> str:
           </div>
         </td></tr>
         <tr><td style="padding:18px 28px;background:#F4F4F5;font-size:11px;color:#71717A;font-family:monospace;">
-          Daily digest • {datetime.utcnow().strftime('%d %b %Y')}
+          Daily digest • {datetime.now(timezone.utc).strftime('%d %b %Y')}
         </td></tr>
       </table>
     </body></html>
